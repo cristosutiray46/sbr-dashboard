@@ -214,23 +214,30 @@
 
     <div class="card">
       <h3>Parameter PID</h3>
-      <div class="row"><label>Kpa (P sudut)</label><input type="number" id="kpa" step="any"><button data-set="kpa">Set</button></div>
-      <div class="row"><label>Kia (I sudut)</label><input type="number" id="kia" step="any"><button data-set="kia">Set</button></div>
-      <div class="row"><label>Kda (D sudut)</label><input type="number" id="kda" step="any"><button data-set="kda">Set</button></div>
-      <div class="row"><label>Kpv (P kecepatan)</label><input type="number" id="kpv" step="any"><button data-set="kpv">Set</button></div>
-      <div class="row"><label>Kiv (I kecepatan)</label><input type="number" id="kiv" step="any"><button data-set="kiv">Set</button></div>
-      <div class="row"><label>Kps (P sinkron)</label><input type="number" id="kps" step="any"><button data-set="kps">Set</button></div>
-      <div class="row"><label>Batas |&theta;sp| (&deg;)</label><input type="number" id="lim" step="any"><button data-set="lim">Set</button></div>
-      <div class="row"><label>Titik seimbang (&deg;)</label><input type="number" id="trm" step="any"><button data-set="trm">Set</button></div>
+      <div class="row"><label>Kpa</label><input type="number" id="kpa" step="any"><button data-set="kpa">Set</button></div>
+      <div class="row"><label>Kia</label><input type="number" id="kia" step="any"><button data-set="kia">Set</button></div>
+      <div class="row"><label>Kda</label><input type="number" id="kda" step="any"><button data-set="kda">Set</button></div>
 
       <hr class="divider">
 
-      <div class="row"><label>Slew &theta;sp (&deg;/s)</label><input type="number" id="slw" step="any"><button data-set="slw">Set</button></div>
+      <div class="row"><label>Kpv</label><input type="number" id="kpv" step="any"><button data-set="kpv">Set</button></div>
+      <div class="row"><label>Kiv</label><input type="number" id="kiv" step="any"><button data-set="kiv">Set</button></div>
+      <div class="row"><label>Kps</label><input type="number" id="kps" step="any"><button data-set="kps">Set</button></div>
+
+      <hr class="divider">
+
+      <div class="row"><label>Batas |&theta;sp|</label><input type="number" id="lim" step="any"><button data-set="lim">Set</button></div>
+      <div class="row"><label>Titik seimbang</label><input type="number" id="trm" step="any"><button data-set="trm">Set</button></div>
+
+      <hr class="divider">
+
+      <div class="row"><label>Slew &theta;sp</label><input type="number" id="slw" step="any"><button data-set="slw">Set</button></div>
       <div class="row"><label>DB kiri maju</label><input type="number" id="dlf" step="any"><button data-set="dlf">Set</button></div>
       <div class="row"><label>DB kiri mundur</label><input type="number" id="dlr" step="any"><button data-set="dlr">Set</button></div>
       <div class="row"><label>DB kanan maju</label><input type="number" id="drf" step="any"><button data-set="drf">Set</button></div>
       <div class="row"><label>DB kanan mundur</label><input type="number" id="drr" step="any"><button data-set="drr">Set</button></div>
-      <div class="row"><button id="btnDbm" class="wide" disabled>Ukur deadband (roda diangkat)</button></div>
+      <div class="row"><button id="btnDbm" class="wide" disabled>Ukur deadband</button></div>
+
 
       <div class="row" style="margin-top: 10px;">
         <button id="btnAll" class="pri half" disabled>Kirim semua</button>
