@@ -62,6 +62,7 @@
     <div class="row"><label>Kiv (I kecepatan)</label><input type="number" id="kiv" step="any"><button data-set="kiv">Set</button></div>
     <div class="row"><label>Kps (P sinkron)</label><input type="number" id="kps" step="any"><button data-set="kps">Set</button></div>
     <div class="row"><label>Batas |&theta;sp| (&deg;)</label><input type="number" id="lim" step="any"><button data-set="lim">Set</button></div>
+    <div class="row"><label>Titik seimbang (&deg;)</label><input type="number" id="trm" step="any"><button data-set="trm">Set</button></div>
     <details>
       <summary class="hint" style="cursor:pointer">Lanjutan: slew dan deadband (0 = nonaktif)</summary>
       <div class="row"><label>Slew &theta;sp (&deg;/s)</label><input type="number" id="slw" step="any"><button data-set="slw">Set</button></div>
@@ -113,7 +114,7 @@ const SHOW_ARM   = true;  // false setelah penalaan selesai: tombol ARM disembun
 const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const CH_WRITE  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // klien -> robot
 const CH_NOTIFY = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // robot -> klien
-const LIVE_MAX = 300, GAINS = ['kpa','kia','kda','kpv','kiv','kps','lim','slw','dlf','dlr','drf','drr'];
+const LIVE_MAX = 300, GAINS = ['kpa','kia','kda','kpv','kiv','kps','lim','slw','dlf','dlr','drf','drr','trm'];
 const $ = id => document.getElementById(id);
 
 let dev = null, chW = null, chN = null, chain = Promise.resolve(), pending = 0, rxBuf = '';
