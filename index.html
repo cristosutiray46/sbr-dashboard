@@ -203,16 +203,6 @@
     </div>
 
     <div class="card">
-      <h3>Kontrol Robot</h3>
-      <div class="ctrl-grid">
-        <button id="btnFwd" class="ctrl-btn move" disabled>MAJU</button>
-        <button id="btnStop" class="ctrl-btn stop" disabled>STOP</button>
-        <button id="btnArm" class="ctrl-btn ok" disabled>ARM</button>
-        <button id="btnZero" class="ctrl-btn" disabled>ZERO sudut</button>
-      </div>
-    </div>
-
-    <div class="card">
       <h3>Parameter PID</h3>
       <div class="row"><label>Kpa</label><input type="number" id="kpa" step="any"><button data-set="kpa">Set</button></div>
       <div class="row"><label>Kia</label><input type="number" id="kia" step="any"><button data-set="kia">Set</button></div>
@@ -238,12 +228,22 @@
       <div class="row"><label>DB kanan mundur</label><input type="number" id="drr" step="any"><button data-set="drr">Set</button></div>
       <div class="row"><button id="btnDbm" class="wide" disabled>Ukur deadband</button></div>
 
-
       <div class="row" style="margin-top: 10px;">
         <button id="btnAll" class="pri half" disabled>Kirim semua</button>
         <button id="btnGet" class="half" disabled>Baca dari robot</button>
       </div>
     </div>
+
+    <div class="card">
+      <h3>Kontrol Robot</h3>
+      <div class="ctrl-grid">
+        <button id="btnFwd" class="ctrl-btn move" disabled>MAJU</button>
+        <button id="btnStop" class="ctrl-btn stop" disabled>STOP</button>
+        <button id="btnArm" class="ctrl-btn ok" disabled>ARM</button>
+        <button id="btnZero" class="ctrl-btn" disabled>ZERO sudut</button>
+      </div>
+    </div>
+
 
     <div class="card">
       <h3>Rekam Data</h3>
