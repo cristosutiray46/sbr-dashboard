@@ -55,7 +55,6 @@
 
   <div class="card">
     <h3>Parameter PID</h3>
-    <div class="hint" style="margin-bottom:6px">Kpv dan Kiv diisi negatif.</div>
     <div class="row"><label>Kpa (P sudut)</label><input type="number" id="kpa" step="any"><button data-set="kpa">Set</button></div>
     <div class="row"><label>Kia (I sudut)</label><input type="number" id="kia" step="any"><button data-set="kia">Set</button></div>
     <div class="row"><label>Kda (D sudut)</label><input type="number" id="kda" step="any"><button data-set="kda">Set</button></div>
@@ -63,6 +62,15 @@
     <div class="row"><label>Kiv (I kecepatan)</label><input type="number" id="kiv" step="any"><button data-set="kiv">Set</button></div>
     <div class="row"><label>Kps (P sinkron)</label><input type="number" id="kps" step="any"><button data-set="kps">Set</button></div>
     <div class="row"><label>Batas |&theta;sp| (&deg;)</label><input type="number" id="lim" step="any"><button data-set="lim">Set</button></div>
+    <details>
+      <summary class="hint" style="cursor:pointer">Lanjutan: slew dan deadband (0 = nonaktif)</summary>
+      <div class="row"><label>Slew &theta;sp (&deg;/s)</label><input type="number" id="slw" step="any"><button data-set="slw">Set</button></div>
+      <div class="row"><label>DB kiri maju</label><input type="number" id="dlf" step="any"><button data-set="dlf">Set</button></div>
+      <div class="row"><label>DB kiri mundur</label><input type="number" id="dlr" step="any"><button data-set="dlr">Set</button></div>
+      <div class="row"><label>DB kanan maju</label><input type="number" id="drf" step="any"><button data-set="drf">Set</button></div>
+      <div class="row"><label>DB kanan mundur</label><input type="number" id="drr" step="any"><button data-set="drr">Set</button></div>
+      <div class="row"><button id="btnDbm" class="wide" disabled>Ukur deadband (roda diangkat)</button></div>
+    </details>
     <div class="row"><button id="btnAll" class="pri half" disabled>Kirim semua</button><button id="btnGet" class="half" disabled>Baca dari robot</button></div>
   </div>
 
@@ -97,16 +105,15 @@
 <script>
 'use strict';
 // ---- konstanta yang dikunci (ubah di sini, lalu unggah ulang index.html) ----
-const VSP_CM_S   = 10;    // setpoint kecepatan maju (titik awal uji; tetapkan setelah uji pendahuluan)
-const TOL        = 0.5;   // toleransi sudut (derajat) untuk lampu dan pita grafik
-const REC_MOVE_S = 5;     // data direkam 5 detik pertama tiap penekanan MAJU
-const REC_PUSH_S = 3;     // durasi rekam uji dorongan
+const VSP_CM_S   = 15;    // setpoint kecepatan maju (3.3.2)
+const TOL        = 3;     // toleransi sudut +-3 derajat (3.3.2) untuk lampu dan pita grafik
+const REC_PUSH_S = 3;     // uji gangguan: rekam 3 detik sejak |theta| pertama kali melewati batas (pemicu di robot)
 const SHOW_ARM   = true;  // false setelah penalaan selesai: tombol ARM disembunyikan (MAJU tetap ARM otomatis)
 
 const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const CH_WRITE  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // klien -> robot
 const CH_NOTIFY = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // robot -> klien
-const LIVE_MAX = 300, GAINS = ['kpa','kia','kda','kpv','kiv','kps','lim'];
+const LIVE_MAX = 300, GAINS = ['kpa','kia','kda','kpv','kiv','kps','lim','slw','dlf','dlr','drf','drr'];
 const $ = id => document.getElementById(id);
 
 let dev = null, chW = null, chN = null, chain = Promise.resolve(), pending = 0, rxBuf = '';
@@ -117,7 +124,7 @@ const live = { th: [], sp: [], v: [], vsp: [] };
 let rec = null;            // {n, dt, rows:[], done}
 
 function say(s) { $('msg').textContent = s; }
-function enable(on) { ['btnStop','btnStop2','btnFwd','btnArm','btnZero','btnAll','btnGet','btnB','btnStat'].forEach(i => $(i).disabled = !on); }
+function enable(on) { ['btnStop','btnStop2','btnFwd','btnArm','btnZero','btnAll','btnGet','btnB','btnStat','btnDbm'].forEach(i => $(i).disabled = !on); }
 function startBusy() { busy = true; clearTimeout(busyTimer); busyTimer = setTimeout(() => { busy = false; }, 20000); }
 function endBusy() { busy = false; clearTimeout(busyTimer); }
 
@@ -167,6 +174,8 @@ function onLine(line) {
     case 'E': if (rec) finishDump(); break;
     case 'EVT':
       if (f[1] === 'FALL') { const m = /rec=(\d+)/.exec(line); say('TUMBANG' + (m && +m[1] > 0 ? '. Durasi stabil dalam rekaman = ' + (m[1] * 0.01).toFixed(2) + ' s' : '')); }
+      if (f[1] === 'TRIG') say('Terpicu: merekam ' + REC_PUSH_S + ' detik.');
+      if (f[1] === 'DB') { say('Deadband terukur (kiri maju, kiri mundur, kanan maju, kanan mundur): ' + f.slice(2).join(', ')); send('GET'); }
       if (f[1] === 'RECDONE') { dumpTries = 0; startBusy(); send('DUMP'); say('Rekam selesai, mengambil data...'); }
       break;
     case 'OK':
@@ -252,11 +261,11 @@ async function startMove() {
   if (busy) { say('Tunggu: data sebelumnya masih dikirim.'); return false; }
   if (!(await ensureArmed())) return false;
   if (!pressed) return false;
-  send('REC=' + REC_MOVE_S);
-  if (!(await waitFor('REC', 1500))) return false;
-  if (!pressed) return false;                  // tombol sudah dilepas: jangan bergerak
+  send('GO');                                  // jarak xL, xR, xt di-nol-kan dan rekaman dimulai
+  if (!(await waitFor('GO', 1500))) return false;
+  if (!pressed) { send('RECSTOP'); return false; }   // tombol sudah dilepas: jangan bergerak
   mode = 'live'; $('btnSave').disabled = true;
-  say('Bergerak maju. Merekam ' + REC_MOVE_S + ' detik pertama.');
+  say('Bergerak maju dan merekam. Lepas tombol di garis finish.');
   startHold(VSP_CM_S);
   return true;
 }
@@ -267,22 +276,22 @@ fwd.addEventListener('pointerdown', async e => {
   if (!(await startMove())) { if (!pressed) return; fwd.classList.remove('on'); }
 });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => fwd.addEventListener(ev, () => {
-  pressed = false; fwd.classList.remove('on'); if (holdTimer) stopHold(true);
+  pressed = false; fwd.classList.remove('on'); if (holdTimer) { stopHold(true); send('RECSTOP'); }
 }));
 
 // ---------- uji dorongan ----------
 async function pushTest() {
   if (busy) { say('Tunggu: data sebelumnya masih dikirim.'); return; }
   if (!(await ensureArmed())) return;
-  send('REC=' + REC_PUSH_S);
-  if (await waitFor('REC', 1500)) { mode = 'live'; $('btnSave').disabled = true; say('Merekam ' + REC_PUSH_S + ' detik: beri dorongan sekarang.'); }
+  send('RECT=' + REC_PUSH_S);                  // menunggu pemicu |theta| > 3 derajat
+  if (await waitFor('RECT', 1500)) { mode = 'live'; $('btnSave').disabled = true; say('Siap. Dorong sasis; rekam mulai saat |theta| melewati ' + TOL + ' derajat.'); }
 }
 
 // ---------- unduh ----------
 function download() {
   if (!rec || !rec.done) return;
   const sep = $('decSep').value, fmt = x => String(x).replace('.', sep);
-  const head = ['k', 't_s', 'theta_deg', 'thetasp_deg', 'v_cms', 'vsp_cms', 'u', 'us', 'es_cm'];
+  const head = ['k', 't_s', 'theta_deg', 'thetasp_deg', 'v_cms', 'vsp_cms', 'xt_cm', 'u', 'us', 'es_cm'];
   const lines = [head.join('\t')];
   rec.rows.forEach((r, k) => lines.push([k, (k * rec.dt / 1000).toFixed(2), ...r].map(fmt).join('\t')));
   const a = document.createElement('a');
@@ -321,14 +330,15 @@ $('btnStop').onclick = doStop;
 $('btnStop2').onclick = doStop;
 $('btnGet').onclick = () => send('GET');
 $('btnStat').onclick = () => send('STAT');
+$('btnDbm').onclick = () => { if (confirm('Pastikan kedua roda DIANGKAT dari lantai dan robot belum ARM. Roda akan berputar sendiri bertahap. Lanjutkan?')) { send('DBM'); say('Mengukur deadband. Tekan STOP untuk membatalkan.'); } };
 $('btnSave').onclick = download;
 $('btnLive').onclick = () => { mode = 'live'; redraw(); };
 $('btnB').onclick = pushTest;
-$('btnB').textContent = 'Rekam dorongan (' + REC_PUSH_S + ' s)';
+$('btnB').textContent = 'Uji gangguan (' + REC_PUSH_S + ' s)';
 if (!SHOW_ARM) $('btnArm').style.display = 'none';
 function sendGain(g) {
   const val = parseFloat($(g).value) || 0;
-  if ((g === 'kpv' || g === 'kiv') && val > 0 && !confirm(g.toUpperCase() + ' positif. Dengan konvensi theta positif = miring ke belakang, nilai ini seharusnya NEGATIF. Tetap kirim?')) return Promise.resolve();
+  if ((g === 'kpv' || g === 'kiv') && val < 0 && !confirm(g.toUpperCase() + ' negatif. Pada Pers. 3.3 (theta_sp = -u_v) nilai ini seharusnya POSITIF. Tetap kirim?')) return Promise.resolve();
   return send(g.toUpperCase() + '=' + val);
 }
 $('btnAll').onclick = async () => { for (const g of GAINS) await sendGain(g); send('GET'); };
