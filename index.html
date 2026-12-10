@@ -1,547 +1,151 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dashboard Self-Balancing Robot (BLE)</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard SBR</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#161b22">
 <style>
-  :root {
-    --bg: #161b22;
-    --card: #21262d;
-    --input-bg: #161b22;
-    --ink: #e6edf3;
-    --mut: #8b949e;
-    --line: #30363d;
-    --pri: #2f81f7;
-    --ok: #238636;
-    --bad: #da3633;
-    --btn-sec: #30363d;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    padding: 16px;
-    background: var(--bg);
-    color: var(--ink);
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: 350px 1fr;
-    gap: 14px;
-    max-width: 1300px;
-    margin: 0 auto;
-  }
-  @media (max-width: 900px) {
-    .grid { grid-template-columns: 1fr; }
-  }
-  .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 14px;
-    margin-bottom: 14px;
-  }
-  .card h3 {
-    margin: 0 0 10px;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--mut);
-  }
-  button {
-    border: 1px solid transparent;
-    border-radius: 8px;
-    padding: 9px 12px;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    background: var(--btn-sec);
-    color: var(--ink);
-    transition: opacity 0.15s, background-color 0.15s;
-  }
-  button:hover:not(:disabled) { opacity: 0.9; }
-  button:disabled { opacity: 0.4; cursor: not-allowed; }
-  .pri { background: var(--pri); color: #fff; }
-  .ok { background: var(--ok); color: #fff; }
-  .stop { background: var(--bad); color: #fff; }
-
-  /* Grid 2x2 untuk Kontrol Utama */
-  .ctrl-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .ctrl-btn {
-    height: 52px;
-    font-size: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-  }
-  .move {
-    background: #2d333b;
-    border-color: var(--line);
-    touch-action: none;
-    user-select: none;
-  }
-  .move.on { background: var(--pri); border-color: var(--pri); }
-
-  .row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    margin: 6px 0;
-  }
-  .row > label {
-    flex: 1;
-    font-size: 13px;
-    color: var(--ink);
-  }
-  input[type=number], select, input[type=text] {
-    width: 88px;
-    padding: 6px 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--input-bg);
-    color: var(--ink);
-    font-family: inherit;
-    font-size: 13px;
-  }
-  input[type=text] { width: 136px; }
-  input:focus, select:focus {
-    outline: none;
-    border-color: var(--pri);
-  }
-  .wide { width: 100%; }
-  .half { flex: 1; }
-  .divider {
-    border: 0;
-    border-top: 1px solid var(--line);
-    margin: 10px 0;
-  }
-
-  .big {
-    font-size: 28px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-  .kv {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    text-align: center;
-    margin-top: 8px;
-  }
-  .kv small {
-    display: block;
-    color: var(--mut);
-    font-size: 12px;
-    margin-bottom: 2px;
-  }
-  .badge {
-    display: inline-block;
-    padding: 3px 10px;
-    border-radius: 99px;
-    font-weight: 600;
-    font-size: 12px;
-    background: var(--btn-sec);
-    color: var(--ink);
-  }
-  .badge.A { background: var(--ok); color: #fff; }
-  .badge.F { background: var(--bad); color: #fff; }
-  .lamp {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #484f58;
-    display: inline-block;
-    vertical-align: middle;
-  }
-  .lamp.on { background: #3fb950; box-shadow: 0 0 8px #3fb950; }
-  #msg {
-    margin-top: 10px;
-    min-height: 18px;
-    font-size: 13px;
-    color: var(--mut);
-  }
-  canvas {
-    width: 100%;
-    height: 215px;
-    display: block;
-  }
-  .stopbar { display: none; }
-  @media (max-width: 900px) {
-    .stopbar {
-      display: block;
-      position: fixed;
-      left: 0; right: 0; bottom: 0;
-      z-index: 10;
-      padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
-      background: rgba(22, 27, 34, 0.95);
-      border-top: 1px solid var(--line);
-    }
-    .stopbar .stop {
-      width: 100%;
-      padding: 14px;
-      font-size: 16px;
-    }
-    body { padding-bottom: 84px; }
-  }
+:root{color-scheme:dark;font:14px system-ui,sans-serif;background:#171b22;color:#e6e9ee}
+body{margin:0;padding:12px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}
+section{background:#212630;border-radius:8px;padding:12px;display:grid;gap:8px}
+h2{margin:0;font-size:15px}
+button,input,select{font:inherit;padding:9px;border-radius:6px;border:1px solid #3a4250;background:#2c3340;color:inherit}
+button:disabled{opacity:.4}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+canvas{width:100%;height:150px}
 </style>
 </head>
 <body>
-<div class="grid">
-  <div>
-    <div class="card">
-      <button id="btnConn" class="pri wide">Hubungkan Bluetooth</button>
-    </div>
-
-    <div class="card">
-      <h3>Parameter PID</h3>
-      <div class="row"><label>Kpa</label><input type="number" id="kpa" step="any"><button data-set="kpa">Set</button></div>
-      <div class="row"><label>Kia</label><input type="number" id="kia" step="any"><button data-set="kia">Set</button></div>
-      <div class="row"><label>Kda</label><input type="number" id="kda" step="any"><button data-set="kda">Set</button></div>
-
-      <hr class="divider">
-
-      <div class="row"><label>Kpv</label><input type="number" id="kpv" step="any"><button data-set="kpv">Set</button></div>
-      <div class="row"><label>Kiv</label><input type="number" id="kiv" step="any"><button data-set="kiv">Set</button></div>
-      <div class="row"><label>Kps</label><input type="number" id="kps" step="any"><button data-set="kps">Set</button></div>
-
-      <hr class="divider">
-
-      <div class="row"><label>Batas |&theta;sp|</label><input type="number" id="lim" step="any"><button data-set="lim">Set</button></div>
-      <div class="row"><label>Titik seimbang</label><input type="number" id="trm" step="any"><button data-set="trm">Set</button></div>
-
-      <hr class="divider">
-
-      <div class="row"><label>Slew &theta;sp</label><input type="number" id="slw" step="any"><button data-set="slw">Set</button></div>
-      <div class="row"><label>DB kiri maju</label><input type="number" id="dlf" step="any"><button data-set="dlf">Set</button></div>
-      <div class="row"><label>DB kiri mundur</label><input type="number" id="dlr" step="any"><button data-set="dlr">Set</button></div>
-      <div class="row"><label>DB kanan maju</label><input type="number" id="drf" step="any"><button data-set="drf">Set</button></div>
-      <div class="row"><label>DB kanan mundur</label><input type="number" id="drr" step="any"><button data-set="drr">Set</button></div>
-      <div class="row"><button id="btnDbm" class="wide" disabled>Ukur deadband</button></div>
-
-      <div class="row" style="margin-top: 10px;">
-        <button id="btnAll" class="pri half" disabled>Kirim semua</button>
-        <button id="btnGet" class="half" disabled>Baca dari robot</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>Kontrol Robot</h3>
-      <div class="ctrl-grid">
-        <button id="btnFwd" class="ctrl-btn move" disabled>MAJU</button>
-        <button id="btnStop" class="ctrl-btn stop" disabled>STOP</button>
-        <button id="btnArm" class="ctrl-btn ok" disabled>ARM</button>
-        <button id="btnZero" class="ctrl-btn" disabled>ZERO sudut</button>
-      </div>
-    </div>
-
-
-    <div class="card">
-      <h3>Rekam Data</h3>
-      <div class="row"><button id="btnB" class="wide" disabled>Rekam dorongan</button></div>
-      <div class="row"><button id="btnStat" class="half" disabled>STAT waktu</button><button id="btnLive" class="half">Grafik live</button></div>
-      <div class="row"><label>Nama file</label><input type="text" id="fname" value="A_maju_1"></div>
-      <div class="row"><label>Desimal Excel</label><select id="decSep"><option value=",">koma (Excel ID)</option><option value=".">titik</option></select></div>
-      <div class="row"><button id="btnSave" class="ok wide" disabled>Unduh .txt</button></div>
-    </div>
-  </div>
-
-  <div>
-    <div class="card">
-      <div class="row"><span id="stBadge" class="badge">TERPUTUS</span><span class="lamp" id="lamp"></span></div>
-      <div class="kv">
-        <div><small>&theta; (&deg;)</small><span class="big" id="vTh">-</span></div>
-        <div><small>&theta;sp (&deg;)</small><span class="big" id="vThSp">-</span></div>
-        <div><small>v (cm/s)</small><span class="big" id="vV">-</span></div>
-        <div><small>es (cm)</small><span class="big" id="vEs">-</span></div>
-      </div>
-      <div id="msg"></div>
-    </div>
-    <div class="card"><h3>Sudut</h3><canvas id="c1"></canvas></div>
-    <div class="card"><h3>Kecepatan Roda</h3><canvas id="c2"></canvas></div>
-  </div>
-</div>
-
-<div class="stopbar"><button id="btnStop2" class="stop" disabled>STOP</button></div>
-
+<section>
+  <button id="connect">Hubungkan Bluetooth</button>
+  <div id="robot">Status robot: –</div>
+  <div id="lean">Sudut: –</div>
+</section>
+<section>
+  <h2>Parameter</h2>
+  <div id="params"></div>
+  <button data-cmd="GET">Baca dari robot</button>
+  <button data-cmd="DB">Ukur deadband (angkat roda!)</button>
+  <output id="db"></output>
+</section>
+<section>
+  <h2>Sudut θ dan θsp (°)</h2><canvas id="cA"></canvas>
+  <h2>Posisi xt dan es (cm)</h2><canvas id="cX"></canvas>
+  <div id="live">–</div>
+</section>
+<section>
+  <h2>Rekam data uji</h2>
+  <select id="mode"><option value="1">Outer loop aktif</option><option value="0">Outer loop nonaktif</option></select>
+  <label class="row">Durasi (s, maks. 30)<input id="dur" type="number" min="1" max="30" value="20"></label>
+  <button id="rec">Mulai rekam</button>
+  <button id="csv" disabled>Unduh CSV</button>
+  <output id="recInfo"></output>
+</section>
 <script>
 'use strict';
-// ---- konstanta yang dikunci ----
-const VSP_CM_S   = 15;    // setpoint kecepatan maju (3.3.2)
-const TOL        = 3;     // toleransi sudut +-3 derajat (3.3.2) untuk lampu dan pita grafik
-const REC_PUSH_S = 3;     // uji gangguan: rekam 3 detik sejak |theta| pertama kali melewati batas
-const SHOW_ARM   = true;  // false setelah penalaan selesai: tombol ARM disembunyikan
+// Nordic UART Service: UUID harus sama dengan firmware
+const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const $=id=>document.getElementById(id);
+const PARAMS={kpa:'Kpa',kia:'Kia',kda:'Kda',kpx:'Kpx',kdx:'Kdx',kps:'Kps',thm:'Batas θm (°)',trim:'Titik seimbang (°)'};
+let rx,device,buf='',rows=[],expected=0,queue=Promise.resolve();
+const A=[],X=[];
 
-const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-const CH_WRITE  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // klien -> robot
-const CH_NOTIFY = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // robot -> klien
-const LIVE_MAX = 300, GAINS = ['kpa','kia','kda','kpv','kiv','kps','lim','slw','dlf','dlr','drf','drr','trm'];
-const $ = id => document.getElementById(id);
+for(const [k,label] of Object.entries(PARAMS))
+  $('params').insertAdjacentHTML('beforeend',`<div class="row"><label for="${k}">${label}</label><input id="${k}" type="number" step="${k==='trim'?0.05:'any'}"><button data-set="${k}">Set</button></div>`);
 
-let dev = null, chW = null, chN = null, chain = Promise.resolve(), pending = 0, rxBuf = '';
-let holdTimer = null, waiter = null, mode = 'live', state = 'I', busy = false, busyTimer = null;
-let pressed = false, dumpTries = 0, wakeLock = null;
-const dec = new TextDecoder();
-const live = { th: [], sp: [], v: [], vsp: [] };
-let rec = null;
-function say(s) { $('msg').textContent = s; }
-function enable(on) { ['btnStop','btnStop2','btnFwd','btnArm','btnZero','btnAll','btnGet','btnB','btnStat','btnDbm'].forEach(i => $(i).disabled = !on); }
-function startBusy() { busy = true; clearTimeout(busyTimer); busyTimer = setTimeout(() => { busy = false; }, 20000); }
-function endBusy() { busy = false; clearTimeout(busyTimer); }
-
-// ---------- kirim ----------
-function send(cmd) {
-  if (!chW) { say('Belum terhubung.'); return Promise.resolve(); }
-  const bytes = new TextEncoder().encode(cmd + '\n');
-  pending++;
-  chain = chain.then(async () => {
-    for (let i = 0; i < bytes.length; i += 20) {
-      const part = bytes.slice(i, i + 20);
-      if (chW.writeValueWithoutResponse) await chW.writeValueWithoutResponse(part); else await chW.writeValue(part);
-    }
-  }).catch(e => say('Gagal kirim: ' + e.message)).finally(() => pending--);
-  return chain;
-}
-function waitFor(key, ms) {
-  return new Promise(res => { waiter = { key, res }; setTimeout(() => { if (waiter && waiter.key === key) { waiter = null; res(false); } }, ms); });
+function setEnabled(on){
+  document.querySelectorAll('button:not(#connect,#csv)').forEach(b=>b.disabled=!on);
+  if(!on)$('robot').textContent='Status robot: –';
 }
 
-// ---------- terima ----------
-function onNotify(e) {
-  const v = e.target.value;
-  rxBuf += dec.decode(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), { stream: true });
-  let i;
-  while ((i = rxBuf.indexOf('\n')) >= 0) { const line = rxBuf.slice(0, i).trim(); rxBuf = rxBuf.slice(i + 1); if (line) onLine(line); }
+// Antrean tulis: GATT menolak operasi yang tumpang tindih
+function send(cmd){
+  queue=queue.then(()=>rx.writeValueWithResponse(new TextEncoder().encode(cmd+'\n')))
+    .catch(e=>{$('robot').textContent='Gagal kirim: '+e.message});
+  return queue;
 }
 
-function onLine(line) {
-  const f = line.split(',');
-  switch (f[0]) {
-    case 'T': {
-      const th = +f[2], sp = +f[3], v = +f[4], vsp = +f[5], es = +f[6], st = f[7];
-      state = st;
-      $('vTh').textContent = th.toFixed(2); $('vThSp').textContent = sp.toFixed(2);
-      $('vV').textContent = v.toFixed(1);   $('vEs').textContent = es.toFixed(2);
-      const b = $('stBadge'); b.className = 'badge ' + st;
-      b.textContent = st === 'A' ? 'ARMED' : st === 'F' ? 'TUMBANG' : 'IDLE';
-      $('lamp').classList.toggle('on', st === 'A' && Math.abs(sp - th) <= TOL);
-      for (const [k, x] of [['th', th], ['sp', sp], ['v', v], ['vsp', vsp]]) { live[k].push(x); if (live[k].length > LIVE_MAX) live[k].shift(); }
-      if (mode === 'live') redraw();
-      break;
-    }
-    case 'PAR': GAINS.forEach((g, i) => $(g).value = f[i + 1]); say('Parameter dibaca dari robot.'); break;
-    case 'H': rec = { n: +f[1], dt: +f[2], rows: new Array(+f[1]), done: false }; break;
-    case 'D': if (rec) rec.rows[+f[1]] = f.slice(2).map(Number); break;
-    case 'E': if (rec) finishDump(); break;
-    case 'EVT':
-      if (f[1] === 'FALL') { const m = /rec=(\d+)/.exec(line); say('TUMBANG' + (m && +m[1] > 0 ? '. Durasi stabil dalam rekaman = ' + (m[1] * 0.01).toFixed(2) + ' s' : '')); }
-      if (f[1] === 'TRIG') say('Terpicu: merekam ' + REC_PUSH_S + ' detik.');
-      if (f[1] === 'DB') { say('Deadband terukur (kiri maju, kiri mundur, kanan maju, kanan mundur): ' + f.slice(2).join(', ')); send('GET'); }
-      if (f[1] === 'RECDONE') { dumpTries = 0; startBusy(); send('DUMP'); say('Rekam selesai, mengambil data...'); }
-      break;
-    case 'OK':
-      if (f[1] === 'STOP') say('STOP. ' + f.slice(2).join(' '));
-      if (waiter && waiter.key === f[1]) { const w = waiter; waiter = null; w.res(true); }
-      break;
-    case 'ERR':
-      say('Gagal: ' + f.slice(1).join(' '));
-      if (waiter && waiter.key === f[1]) { const w = waiter; waiter = null; w.res(false); }
-      break;
-    default: say(line);
+$('connect').onclick=async()=>{
+  try{
+    if(!navigator.bluetooth)throw new Error('Pakai Chrome/Edge (HTTPS)');
+    device=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    device.addEventListener('gattserverdisconnected',()=>setEnabled(false));
+    const s=await(await device.gatt.connect()).getPrimaryService(SVC);
+    rx=await s.getCharacteristic(RX);
+    const tx=await s.getCharacteristic(TX);
+    const dec=new TextDecoder();
+    tx.addEventListener('characteristicvaluechanged',e=>{
+      buf+=dec.decode(e.target.value,{stream:true}); // paket bisa terpotong
+      const lines=buf.split('\n');buf=lines.pop();
+      lines.forEach(handle);
+    });
+    await tx.startNotifications();
+    buf='';setEnabled(true);send('GET');
+  }catch(e){$('robot').textContent=e.message}
+};
+
+function handle(line){
+  const [type,...v]=line.trim().split(',');
+  if(type==='T'){ // T,theta,theta_sp,xt,es
+    const n=v.map(Number);if(n.length<4||!n.every(Number.isFinite))return;
+    push(A,[n[0],n[1]]);push(X,[n[2],n[3]]);
+    $('live').textContent=`θ ${n[0]} | θsp ${n[1]} | xt ${n[2]} | es ${n[3]}`;
+    $('lean').textContent=`Sudut: ${n[0]}° (${n[0]<-0.1?'condong depan':n[0]>0.1?'condong belakang':'tengah'})`;
+  }else if(type==='S'){
+    const names=[`menunggu ${v[1]} s`,'mengunci nol, pegang tegak dan diam','siap, tegakkan robot','menyeimbangkan','mengukur deadband'];
+    $('robot').textContent='Status robot: '+(names[v[0]]||'?');
+  }else if(type==='P'&&v[0] in PARAMS){
+    $(v[0]).value=v[1];
+  }else if(type==='DB'){
+    $('db').textContent=`Kiri +${v[0]} / −${v[1]}, kanan +${v[2]} / −${v[3]}`;
+  }else if(type==='D'){
+    rows.push(v);if(rows.length%100===0)$('recInfo').textContent=`Menerima ${rows.length} sampel`;
+  }else if(type==='END'){
+    expected=Number(v[0]);$('csv').disabled=!rows.length;
+    $('recInfo').textContent=rows.length===expected?`Lengkap: ${expected} sampel`:`Tidak lengkap: ${rows.length}/${expected}, ulangi`;
   }
 }
 
-function finishDump() {
-  const miss = []; for (let i = 0; i < rec.n; i++) if (!rec.rows[i]) miss.push(i);
-  if (miss.length) {
-    rec = null;
-    if (dumpTries < 2) { dumpTries++; say('Sampel hilang ' + miss.length + ', mengulang pengiriman...'); send('DUMP'); }
-    else { say('Sampel hilang ' + miss.length + ' dan pengulangan gagal. Ulangi percobaan.'); endBusy(); }
-    return;
-  }
-  rec.done = true; endBusy(); $('btnSave').disabled = false;
-  say('Data lengkap: ' + rec.n + ' sampel. Siap diunduh.');
-  mode = 'rec'; redraw();
-}
-
-// ---------- grafik ----------
-function plot(cv, series, opt) {
-  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth * dpr, H = cv.clientHeight * dpr;
-  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
-  const P = { l: 46 * dpr, r: 8 * dpr, t: 8 * dpr, b: opt.xlab ? 20 * dpr : 10 * dpr };
-  let lo = Infinity, hi = -Infinity;
-  series.forEach(s => s.y.forEach(v => { if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
-  if (opt.band) { const sp = series[opt.band].y; sp.forEach(v => { lo = Math.min(lo, v - TOL); hi = Math.max(hi, v + TOL); }); }
-  if (!isFinite(lo)) { lo = -1; hi = 1; }
-  if (hi - lo < 2) { const m = (hi + lo) / 2; lo = m - 1; hi = m + 1; }
-  const n = Math.max(...series.map(s => s.y.length), 2);
-  const X = i => P.l + (W - P.l - P.r) * i / (n - 1), Y = v => H - P.b - (H - P.t - P.b) * (v - lo) / (hi - lo);
-
-  g.font = (11 * dpr) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  g.fillStyle = '#8b949e';
-  g.strokeStyle = '#30363d';
-  g.lineWidth = dpr;
-
-  for (let k = 0; k <= 4; k++) {
-    const v = lo + (hi - lo) * k / 4, y = Y(v);
-    g.beginPath(); g.moveTo(P.l, y); g.lineTo(W - P.r, y); g.stroke();
-    g.fillText(v.toFixed(1), 2 * dpr, y + 4 * dpr);
-  }
-  if (lo < 0 && hi > 0) {
-    g.strokeStyle = '#484f58';
-    g.beginPath(); g.moveTo(P.l, Y(0)); g.lineTo(W - P.r, Y(0)); g.stroke();
-  }
-  if (opt.band) {
-    const sp = series[opt.band].y;
-    g.fillStyle = 'rgba(63, 185, 80, 0.16)';
-    g.beginPath();
-    sp.forEach((v, i) => i ? g.lineTo(X(i), Y(v + TOL)) : g.moveTo(X(i), Y(v + TOL)));
-    for (let i = sp.length - 1; i >= 0; i--) g.lineTo(X(i), Y(sp[i] - TOL));
-    g.closePath(); g.fill();
-  }
-  series.forEach(s => {
-    g.strokeStyle = s.color;
-    g.lineWidth = 1.8 * dpr;
-    g.setLineDash(s.dash ? [5 * dpr, 4 * dpr] : []);
-    g.beginPath();
-    s.y.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+function push(a,p){a.push(p);if(a.length>150)a.shift()}
+function draw(id,data){
+  const c=$(id),g=c.getContext('2d'),w=c.width=c.clientWidth,h=c.height=c.clientHeight;
+  const m=Math.max(1,...data.flat().map(Math.abs));
+  g.fillStyle='#8892a0';g.fillRect(0,h/2,w,1);g.fillText(m.toFixed(1),2,10);g.fillText((-m).toFixed(1),2,h-2);
+  ['#4da3ff','#ffb347'].forEach((color,i)=>{
+    g.strokeStyle=color;g.beginPath();
+    data.forEach((p,x)=>g.lineTo(x*w/149,h/2-p[i]/m*(h/2-4)));
     g.stroke();
   });
-  g.setLineDash([]);
-  if (opt.xlab) {
-    g.fillStyle = '#8b949e';
-    g.fillText(opt.xlab(n), P.l, H - 4 * dpr);
-  }
 }
+setInterval(()=>{draw('cA',A);draw('cX',X)},200);
 
-function redraw() {
-  if (mode === 'rec' && rec && rec.done) {
-    const col = i => rec.rows.map(r => r[i]), t = n => 't = 0 ... ' + ((n - 1) * rec.dt / 1000).toFixed(2) + ' s (rekaman)';
-    plot($('c1'), [{ y: col(0), color: '#f85149' }, { y: col(1), color: '#58a6ff', dash: true }], { band: 1, xlab: t });
-    plot($('c2'), [{ y: col(2), color: '#58a6ff' }, { y: col(3), color: '#8b949e', dash: true }], { xlab: t });
-  } else {
-    plot($('c1'), [{ y: live.th, color: '#f85149' }, { y: live.sp, color: '#58a6ff', dash: true }], { band: 1 });
-    plot($('c2'), [{ y: live.v, color: '#58a6ff' }, { y: live.vsp, color: '#8b949e', dash: true }], {});
+document.addEventListener('click',e=>{
+  const d=e.target.dataset;
+  if(d.cmd)send(d.cmd);
+  if(d.set){
+    const val=$(d.set).value;
+    if(val!=='')send(`SET,${d.set},${val}`).then(()=>send('GET'));
   }
-}
-
-// ---------- gerak maju ----------
-function startHold(v) {
-  stopHold(false);
-  const tick = () => { if (pending < 3) send('VSP=' + v); };
-  tick(); holdTimer = setInterval(tick, 100);
-}
-function stopHold(sendZero) {
-  clearInterval(holdTimer); holdTimer = null;
-  if (sendZero) { send('VSP=0'); send('VSP=0'); }
-}
-async function ensureArmed() {
-  if (state === 'A') return true;
-  send('ARM');
-  return await waitFor('ARM', 1500);
-}
-async function startMove() {
-  if (!chW) return false;
-  if (busy) { say('Tunggu: data sebelumnya masih dikirim.'); return false; }
-  if (!(await ensureArmed())) return false;
-  if (!pressed) return false;
-  send('GO');
-  if (!(await waitFor('GO', 1500))) return false;
-  if (!pressed) { send('RECSTOP'); return false; }
-  mode = 'live'; $('btnSave').disabled = true;
-  say('Bergerak maju dan merekam. Lepas tombol di garis finish.');
-  startHold(VSP_CM_S);
-  return true;
-}
-const fwd = $('btnFwd');
-fwd.addEventListener('pointerdown', async e => {
-  e.preventDefault(); try { fwd.setPointerCapture(e.pointerId); } catch (_) {}
-  pressed = true; fwd.classList.add('on');
-  if (!(await startMove())) { if (!pressed) return; fwd.classList.remove('on'); }
 });
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => fwd.addEventListener(ev, () => {
-  pressed = false; fwd.classList.remove('on'); if (holdTimer) { stopHold(true); send('RECSTOP'); }
-}));
 
-// ---------- uji dorongan ----------
-async function pushTest() {
-  if (busy) { say('Tunggu: data sebelumnya masih dikirim.'); return; }
-  if (!(await ensureArmed())) return;
-  send('RECT=' + REC_PUSH_S);
-  if (await waitFor('RECT', 1500)) { mode = 'live'; $('btnSave').disabled = true; say('Siap. Dorong sasis; rekam mulai saat |theta| melewati ' + TOL + ' derajat.'); }
-}
+$('rec').onclick=()=>{
+  const s=Math.min(30,Math.max(1,Number($('dur').value)||20));
+  rows=[];$('csv').disabled=true;$('recInfo').textContent='Merekam di robot…';
+  send(`REC,${s},${$('mode').value}`);
+};
 
-// ---------- unduh ----------
-function download() {
-  if (!rec || !rec.done) return;
-  const sep = $('decSep').value, fmt = x => String(x).replace('.', sep);
-  const head = ['k', 't_s', 'theta_deg', 'thetasp_deg', 'v_cms', 'vsp_cms', 'xt_cm', 'u', 'us', 'es_cm'];
-  const lines = [head.join('\t')];
-  rec.rows.forEach((r, k) => lines.push([k, (k * rec.dt / 1000).toFixed(2), ...r].map(fmt).join('\t')));
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/plain' }));
-  a.download = ($('fname').value || 'data') + '.txt'; a.click(); URL.revokeObjectURL(a.href);
-  $('fname').value = ($('fname').value || 'data').replace(/(\d+)$/, n => String(+n + 1));
-}
+$('csv').onclick=()=>{
+  // Pemisah ; dan koma desimal untuk Excel berlokal Indonesia
+  const text=['t_ms;theta;theta_sp;xt_cm;u;us;es_cm',...rows.map(r=>r.join(';').replaceAll('.',','))].join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
+  a.download=`uji_outer${$('mode').value}_${Date.now()}.csv`;
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
 
-// ---------- koneksi ----------
-async function connect() {
-  if (!navigator.bluetooth) { say('Web Bluetooth tidak tersedia. Pakai Chrome atau Edge lewat HTTPS.'); return; }
-  try {
-    dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }] });
-    dev.addEventListener('gattserverdisconnected', onDisc);
-    say('Menyambung ke ' + dev.name + '...');
-    const srv = await dev.gatt.connect(), svc = await srv.getPrimaryService(NUS);
-    chW = await svc.getCharacteristic(CH_WRITE); chN = await svc.getCharacteristic(CH_NOTIFY);
-    chN.addEventListener('characteristicvaluechanged', onNotify); await chN.startNotifications();
-enable(true); $('btnConn').disabled = true; say('Terhubung.'); setTimeout(() => send('GET'), 300);
-    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wakeLock = l; }).catch(() => {});
-  } catch (e) { say('Koneksi gagal: ' + e.message); }
-}
-function onDisc() {
-  stopHold(false); pressed = false; endBusy();
-  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-  chW = chN = null; enable(false); $('btnConn').disabled = false; state = 'I';
-  $('stBadge').className = 'badge'; $('stBadge').textContent = 'TERPUTUS'; $('lamp').classList.remove('on'); say('Koneksi terputus.');
-}
-
-// ---------- pasang event ----------
-const doStop = () => { stopHold(false); pressed = false; send('VSP=0'); send('STOP'); };
-$('btnConn').onclick = connect;
-$('btnArm').onclick = () => send('ARM');
-$('btnZero').onclick = () => send('ZERO');
-$('btnStop').onclick = doStop;
-$('btnStop2').onclick = doStop;
-$('btnGet').onclick = () => send('GET');
-$('btnStat').onclick = () => send('STAT');
-$('btnDbm').onclick = () => { if (confirm('Pastikan kedua roda DIANGKAT dari lantai dan robot belum ARM. Roda akan berputar sendiri bertahap. Lanjutkan?')) { send('DBM'); say('Mengukur deadband. Tekan STOP untuk membatalkan.'); } };
-$('btnSave').onclick = download;
-$('btnLive').onclick = () => { mode = 'live'; redraw(); };
-$('btnB').onclick = pushTest;
-$('btnB').textContent = 'Uji gangguan (' + REC_PUSH_S + ' s)';
-if (!SHOW_ARM) $('btnArm').style.display = 'none';
-
-function sendGain(g) {
-  const val = parseFloat($(g).value) || 0;
-  if ((g === 'kpv' || g === 'kiv') && val < 0 && !confirm(g.toUpperCase() + ' negatif. Pada Pers. 3.3 (theta_sp = -u_v) nilai ini seharusnya POSITIF. Tetap kirim?')) return Promise.resolve();
-  return send(g.toUpperCase() + '=' + val);
-}
-$('btnAll').onclick = async () => { for (const g of GAINS) await sendGain(g); send('GET'); };
-document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => sendGain(b.dataset.set));
-document.addEventListener('keydown', e => { if (e.code === 'Space' && chW && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); doStop(); } });
-window.addEventListener('resize', redraw);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-redraw();
+setEnabled(false);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(console.warn);
 </script>
 </body>
 </html>
