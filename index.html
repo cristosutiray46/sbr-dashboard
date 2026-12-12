@@ -13,6 +13,8 @@ h2{margin:0;font-size:15px}
 button,input,select{font:inherit;padding:9px;border-radius:6px;border:1px solid #3a4250;background:#2c3340;color:inherit}
 button:disabled{opacity:.4}
 .row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+.p{display:grid;grid-template-columns:84px 40px 1fr 40px 54px;gap:6px;align-items:center}
+.p button{padding:9px 0}.p input{min-width:0;text-align:center}
 canvas{width:100%;height:150px}
 </style>
 </head>
@@ -24,10 +26,7 @@ canvas{width:100%;height:150px}
 </section>
 <section>
   <h2>Parameter</h2>
-  <div id="params"></div>
-  <button data-cmd="GET">Baca dari robot</button>
-  <button data-cmd="DB">Ukur deadband (angkat roda!)</button>
-  <output id="db"></output>
+  <div id="params" style="display:grid;gap:6px"></div>
 </section>
 <section>
   <h2>Sudut θ dan θsp (°)</h2><canvas id="cA"></canvas>
@@ -37,8 +36,8 @@ canvas{width:100%;height:150px}
 <section>
   <h2>Rekam data uji</h2>
   <select id="mode"><option value="1">Outer loop aktif</option><option value="0">Outer loop nonaktif</option></select>
-  <label class="row">Durasi (s, maks. 30)<input id="dur" type="number" min="1" max="30" value="20"></label>
-  <button id="rec">Mulai rekam</button>
+  <label class="row">Durasi (s, maks. 30)<input id="dur" type="number" inputmode="numeric" min="1" max="30" value="20"></label>
+  <div class="row"><button id="rec">Mulai rekam</button><button id="stop">Hentikan</button></div>
   <button id="csv" disabled>Unduh CSV</button>
   <output id="recInfo"></output>
 </section>
@@ -47,12 +46,15 @@ canvas{width:100%;height:150px}
 // Nordic UART Service: UUID harus sama dengan firmware
 const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const $=id=>document.getElementById(id);
-const PARAMS={kpa:'Kpa',kia:'Kia',kda:'Kda',kpx:'Kpx',kdx:'Kdx',kps:'Kps',thm:'Batas θm (°)',trim:'Titik seimbang (°)',dlf:'DB kiri maju',dlr:'DB kiri mundur',drf:'DB kanan maju',drr:'DB kanan mundur'};
-let rx,device,buf='',rows=[],expected=0,queue=Promise.resolve();
+// nama: [label, langkah tombol +/-]
+const PARAMS={kpa:['Kpa',1],kia:['Kia',0.1],kda:['Kda',0.1],kpx:['Kpx',0.01],kdx:['Kdx',0.01],kps:['Kps',0.1],
+  thm:['Batas θm (°)',1],trim:['Titik seimbang (°)',0.05],zm:['Zona mati (°)',0.1],
+  dlf:['DB kiri maju',10],dlr:['DB kiri mundur',10],drf:['DB kanan maju',10],drr:['DB kanan mundur',10]};
+let rx,device,buf='',rows=[],recTimer,queue=Promise.resolve();
 const A=[],X=[];
 
-for(const [k,label] of Object.entries(PARAMS))
-  $('params').insertAdjacentHTML('beforeend',`<div class="row"><label for="${k}">${label}</label><input id="${k}" type="number" step="${k==='trim'?0.05:'any'}"><button data-set="${k}">Set</button></div>`);
+for(const [k,[label]] of Object.entries(PARAMS))
+  $('params').insertAdjacentHTML('beforeend',`<div class="p"><label for="${k}">${label}</label><button data-adj="${k}" data-d="-1">−</button><input id="${k}" type="number" inputmode="decimal" step="any"><button data-adj="${k}" data-d="1">+</button><button data-set="${k}">Set</button></div>`);
 
 function setEnabled(on){
   document.querySelectorAll('button:not(#connect,#csv)').forEach(b=>b.disabled=!on);
@@ -97,14 +99,18 @@ function handle(line){
     $('robot').textContent='Status robot: '+(names[v[0]]||'?');
   }else if(type==='P'&&v[0] in PARAMS){
     $(v[0]).value=v[1];
-  }else if(type==='DB'){
-    $('db').textContent=`Kiri +${v[0]} / −${v[1]}, kanan +${v[2]} / −${v[3]}`;
-    ['dlf','dlr','drf','drr'].forEach((k,i)=>$(k).value=v[i]);
+  }else if(type==='R'){
+    clearTimeout(recTimer);
+    $('recInfo').textContent=v[0]==='1'?'Merekam di robot…':'Ditolak: robot harus berstatus menyeimbangkan dan tidak sedang mengirim data';
   }else if(type==='D'){
-    rows.push(v);if(rows.length%100===0)$('recInfo').textContent=`Menerima ${rows.length} sampel`;
+    clearTimeout(recTimer);
+    rows.push(v);$('csv').disabled=false;
+    if(rows.length%50===0)$('recInfo').textContent=`Menerima ${rows.length} sampel`;
   }else if(type==='END'){
-    expected=Number(v[0]);$('csv').disabled=!rows.length;
-    $('recInfo').textContent=rows.length===expected?`Lengkap: ${expected} sampel`:`Tidak lengkap: ${rows.length}/${expected}, ulangi`;
+    clearTimeout(recTimer);
+    const n=Number(v[0]);
+    $('recInfo').textContent=rows.length===n?`Selesai: ${n} sampel`:`Data kurang: ${rows.length}/${n}`;
+    $('csv').disabled=!rows.length;
   }
 }
 
@@ -123,18 +129,26 @@ setInterval(()=>{draw('cA',A);draw('cX',X)},200);
 
 document.addEventListener('click',e=>{
   const d=e.target.dataset;
-  if(d.cmd)send(d.cmd);
   if(d.set){
     const val=$(d.set).value;
     if(val!=='')send(`SET,${d.set},${val}`).then(()=>send('GET'));
+  }
+  if(d.adj){ // tombol +/-: ubah nilai lalu langsung kirim
+    const el=$(d.adj),cur=parseFloat(el.value);
+    const next=(Number.isFinite(cur)?cur:0)+PARAMS[d.adj][1]*Number(d.d);
+    el.value=String(+next.toFixed(3));
+    send(`SET,${d.adj},${el.value}`);
   }
 });
 
 $('rec').onclick=()=>{
   const s=Math.min(30,Math.max(1,Number($('dur').value)||20));
-  rows=[];$('csv').disabled=true;$('recInfo').textContent='Merekam di robot…';
+  rows=[];$('csv').disabled=true;$('recInfo').textContent='Mengirim perintah…';
   send(`REC,${s},${$('mode').value}`);
+  clearTimeout(recTimer);
+  recTimer=setTimeout(()=>{$('recInfo').textContent='Tidak ada balasan dari robot'},5000);
 };
+$('stop').onclick=()=>send('RECSTOP');
 
 $('csv').onclick=()=>{
   // Pemisah ; dan koma desimal untuk Excel berlokal Indonesia
