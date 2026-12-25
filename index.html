@@ -98,7 +98,7 @@ function handle(line){
     const names=[`menunggu ${v[1]} s`,'mengunci nol, pegang tegak dan diam','siap, tegakkan robot','menyeimbangkan','mengukur deadband'];
     $('robot').textContent='Status robot: '+(names[v[0]]||'?');
   }else if(type==='P'&&v[0] in PARAMS){
-    $(v[0]).value=v[1];
+    $(v[0]).value=+v[1];   // buang nol di belakang koma
   }else if(type==='R'){
     clearTimeout(recTimer);
     $('recInfo').textContent=v[0]==='1'?'Merekam di robot…':'Ditolak: robot harus berstatus menyeimbangkan dan tidak sedang mengirim data';
