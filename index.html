@@ -35,11 +35,12 @@ canvas{width:100%;height:150px}
 </section>
 <section>
   <h2>Rekam data uji</h2>
-  <select id="mode"><option value="1">Outer loop aktif</option><option value="0">Outer loop nonaktif</option></select>
-  <label class="row">Durasi (s, maks. 30)<input id="dur" type="number" inputmode="numeric" min="1" max="30" value="20"></label>
-  <div class="row"><button id="rec">Mulai rekam</button><button id="stop">Hentikan</button></div>
-  <button id="csv" disabled>Unduh CSV</button>
+  <div class="row"><button id="rec">Rekam</button><button id="csv" disabled>Unduh</button></div>
   <output id="recInfo"></output>
+  <div id="prev" hidden>
+    <h2>Pratinjau rekaman θ dan θsp (°)</h2><canvas id="cR"></canvas>
+    <div id="peak"></div>
+  </div>
 </section>
 <script>
 'use strict';
@@ -51,6 +52,10 @@ const PARAMS={kpa:['Kpa',1],kia:['Kia',0.1],kda:['Kda',0.1],kpx:['Kpx',0.01],kdx
   thm:['Batas θm (°)',1],trim:['Titik seimbang (°)',0.05],zm:['Zona mati (°)',0.1],
   dlf:['DB kiri maju',10],dlr:['DB kiri mundur',10],drf:['DB kanan maju',10],drr:['DB kanan mundur',10]};
 let rx,device,buf='',rows=[],recTimer,queue=Promise.resolve();
+const REC_S=10; // durasi rekam tetap (detik)
+const TOTAL=REC_S*100; // 100 sampel per detik
+let tick;
+const LIVE_N=300; // 30 detik pada 10 Hz
 const A=[],X=[];
 
 for(const [k,[label]] of Object.entries(PARAMS))
@@ -72,7 +77,11 @@ $('connect').onclick=async()=>{
   try{
     if(!navigator.bluetooth)throw new Error('Pakai Chrome/Edge (HTTPS)');
     device=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
-    device.addEventListener('gattserverdisconnected',()=>setEnabled(false));
+    device.addEventListener('gattserverdisconnected',()=>{
+      clearTimeout(recTimer);clearInterval(tick);setEnabled(false);
+      if(rows.length){$('csv').disabled=false;preview();}
+      info(`Koneksi terputus, ${rows.length} sampel diterima`);
+    });
     const s=await(await device.gatt.connect()).getPrimaryService(SVC);
     rx=await s.getCharacteristic(RX);
     const tx=await s.getCharacteristic(TX);
@@ -101,27 +110,53 @@ function handle(line){
     $(v[0]).value=+v[1];   // buang nol di belakang koma
   }else if(type==='R'){
     clearTimeout(recTimer);
-    $('recInfo').textContent=v[0]==='1'?'Merekam di robot…':'Ditolak: robot harus berstatus menyeimbangkan dan tidak sedang mengirim data';
+    if(v[0]==='1') recording();
+    else busy(false),info('Ditolak: robot harus menyeimbangkan dan tidak sedang mengirim data');
   }else if(type==='D'){
-    clearTimeout(recTimer);
-    rows.push(v);$('csv').disabled=false;
-    if(rows.length%50===0)$('recInfo').textContent=`Menerima ${rows.length} sampel`;
+    clearTimeout(recTimer);clearInterval(tick);
+    rows.push(v);$('csv').disabled=true;
+    info(`${rows.length}/${TOTAL} sampel`);
+    // Cadangan kalau paket END hilang
+    recTimer=setTimeout(()=>{busy(false);info(`${rows.length}/${TOTAL} sampel (transfer terputus)`);$('csv').disabled=false;preview();},3000);
   }else if(type==='END'){
-    clearTimeout(recTimer);
+    clearTimeout(recTimer);clearInterval(tick);
     const n=Number(v[0]);
-    $('recInfo').textContent=rows.length===n?`Selesai: ${n} sampel`:`Data kurang: ${rows.length}/${n}`;
+    busy(false);
+    // n < TOTAL berarti rekaman berhenti lebih awal, misalnya robot jatuh
+    info(`${rows.length}/${TOTAL} sampel`+(rows.length!==n?' (ada data hilang)':n<TOTAL?' (berhenti lebih awal)':''));
     $('csv').disabled=!rows.length;
+    preview();
   }
 }
 
-function push(a,p){a.push(p);if(a.length>150)a.shift()}
-function draw(id,data){
+const info=t=>{$('recInfo').textContent=t};
+
+const busy=on=>{$('rec').disabled=on}; // cegah rekam ulang menimpa data yang sedang diproses
+
+// Tampilkan "Merekam", lalu penghitung sampel setelah durasi habis
+function recording(){
+  clearInterval(tick);info('Merekam…');
+  tick=setTimeout(()=>info(`0/${TOTAL} sampel`),REC_S*1000);
+}
+
+function preview(){
+  // Kolom D: t, theta, theta_sp, ...; baris rusak dilewati
+  const d=rows.map(r=>[Number(r[1]),Number(r[2])]).filter(p=>p.every(Number.isFinite));
+  if(!d.length)return;
+  $('prev').hidden=false; // tampilkan dulu agar ukuran canvas terbaca
+  draw('cR',d,d.length);
+  const peak=d.reduce((max,p)=>Math.max(max,Math.abs(p[0])),0);
+  $('peak').textContent=`Puncak |θ|: ${peak.toFixed(2)}°`;
+}
+
+function push(a,p){a.push(p);if(a.length>LIVE_N)a.shift()}
+function draw(id,data,len=LIVE_N){
   const c=$(id),g=c.getContext('2d'),w=c.width=c.clientWidth,h=c.height=c.clientHeight;
-  const m=Math.max(1,...data.flat().map(Math.abs));
+  const m=data.flat().reduce((max,v)=>Math.max(max,Math.abs(v)),1);
   g.fillStyle='#8892a0';g.fillRect(0,h/2,w,1);g.fillText(m.toFixed(1),2,10);g.fillText((-m).toFixed(1),2,h-2);
   ['#4da3ff','#ffb347'].forEach((color,i)=>{
     g.strokeStyle=color;g.beginPath();
-    data.forEach((p,x)=>g.lineTo(x*w/149,h/2-p[i]/m*(h/2-4)));
+    data.forEach((p,x)=>g.lineTo(x*w/Math.max(1,len-1),h/2-p[i]/m*(h/2-4)));
     g.stroke();
   });
 }
@@ -142,21 +177,21 @@ document.addEventListener('click',e=>{
 });
 
 $('rec').onclick=()=>{
-  const s=Math.min(30,Math.max(1,Number($('dur').value)||20));
-  rows=[];$('csv').disabled=true;$('recInfo').textContent='Mengirim perintah…';
-  send(`REC,${s},${$('mode').value}`);
+  clearInterval(tick);$('prev').hidden=true;
+  rows=[];$('csv').disabled=true;$('recInfo').textContent='Mengirim perintah…';busy(true);
+  send(`REC,${REC_S},1`); // 1 = outer loop aktif
   clearTimeout(recTimer);
-  recTimer=setTimeout(()=>{$('recInfo').textContent='Tidak ada balasan dari robot'},5000);
+  recTimer=setTimeout(()=>{busy(false);$('recInfo').textContent='Tidak ada balasan dari robot'},5000);
 };
-$('stop').onclick=()=>send('RECSTOP');
 
 $('csv').onclick=()=>{
   // Pemisah ; dan koma desimal untuk Excel berlokal Indonesia
   const text=['t_ms;theta;theta_sp;xt_cm;u;us;es_cm',...rows.map(r=>r.join(';').replaceAll('.',','))].join('\n');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
-  a.download=`uji_outer${$('mode').value}_${Date.now()}.csv`;
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  a.download=`uji_${Date.now()}.csv`;
+  a.click();info(''); // teks status hilang, siap rekam lagi
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 
 setEnabled(false);
